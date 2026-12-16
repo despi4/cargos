@@ -13,11 +13,10 @@ import (
 )
 
 type AuthSvc struct {
-	userRepo ports.UserRepository
-	sessionRepo ports.SessionRepository
+	userRepo       ports.UserRepository
+	sessionRepo    ports.SessionRepository
 	passwordHasher ports.PasswordHasher
-	tokenService ports.TokenService
-	
+	tokenService   ports.TokenService
 }
 
 func NewAuthSvc(
@@ -25,12 +24,12 @@ func NewAuthSvc(
 	passwordHasher ports.PasswordHasher,
 	tokenSvc ports.TokenService,
 	sessionRepo ports.SessionRepository,
-	) *AuthSvc {
+) *AuthSvc {
 	return &AuthSvc{
-		userRepo: repo,
+		userRepo:       repo,
 		passwordHasher: passwordHasher,
-		tokenService: tokenSvc,
-		sessionRepo: sessionRepo,
+		tokenService:   tokenSvc,
+		sessionRepo:    sessionRepo,
 	}
 }
 
@@ -42,7 +41,7 @@ var (
 	hasLower   = regexp.MustCompile(`[a-z]`)
 	hasDigit   = regexp.MustCompile(`[0-9]`)
 	hasSpecial = regexp.MustCompile(`[@$!%*?&#]`)
-	
+
 	// Базовая проверка структуры email
 	emailRegex = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 )
@@ -198,6 +197,15 @@ func (s *AuthSvc) RefreshToken(ctx context.Context, refreshToken, clientIP, user
 
 func (s *AuthSvc) Logout(ctx context.Context, sessionID uuid.UUID) error {
 	return s.sessionRepo.Delete(ctx, sessionID)
+}
+
+func (s *AuthSvc) ValidateSession(ctx context.Context, sessionID uuid.UUID) (bool, error) {
+	_, err := s.sessionRepo.GetByID(ctx, sessionID)
+	if err != nil {
+		return false, fmt.Errorf("get session failed: %w", err)
+	}
+
+	return true, nil
 }
 
 func isValidEmail(email string) error {

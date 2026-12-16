@@ -14,7 +14,7 @@ type LoginRequest struct {
 }
 
 type RefreshTokenRequest struct {
-	RefreshToken string
-	ClientIP     string
-	UserAgent    string
+	RefreshToken string `json:"refresh_token" binding:"required"`
+	ClientIP     string `json:"client_ip" binding:"required"`
+	UserAgent    string `json:"user_agent" binding:"required"`
 }

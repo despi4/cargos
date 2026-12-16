@@ -7,6 +7,7 @@ import (
 	"github.com/despi4/cargos/auth_service/internal/core/domain"
 	"github.com/despi4/cargos/auth_service/internal/core/ports"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type AuthHandler struct {
@@ -74,6 +75,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			Error:   err.Error(),
 			Code:    http.StatusBadRequest,
 		})
+
 		return
 	}
 
@@ -101,6 +103,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			Error:   err.Error(),
 			Code:    statusCode,
 		})
+
 		return
 	}
 
@@ -127,5 +130,80 @@ func (h *AuthHandler) Login(c *gin.Context) {
 }
 
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
-	h.authSvc.RefreshToken()
+	var input RefreshTokenRequest
+
+	if err := c.BindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Success: false,
+			Error:   err.Error(),
+			Code:    http.StatusBadRequest,
+		})
+
+		return
+	}
+
+	tokenPair, err := h.authSvc.RefreshToken(c, input.RefreshToken, input.ClientIP, input.UserAgent)
+	if err != nil {
+		statusCode := http.StatusInternalServerError
+
+		if errors.Is(err, domain.ErrExpiredToken) || errors.Is(err, domain.ErrInvalidToken) {
+			statusCode = http.StatusBadRequest
+		}
+
+		c.JSON(statusCode, Response{
+			Success: false,
+			Error:   err.Error(),
+			Code:    statusCode,
+		})
+
+		return
+	}
+
+	// 1. Устанавливаем Refresh-токен в защищенную куку на 7 дней (7 * 24 * 3600 сек)
+	c.SetCookie(
+		"refresh_token",        // имя куки
+		tokenPair.RefreshToken, // значение
+		7*24*3600,              // maxAge в секундах
+		"/api/v1/auth",         // path: кука будет отправляться ТОЛЬКО на роуты авторизации!
+		"",                     // domain: текущий домен
+		false,                  // secure: true в проде (HTTPS), false для localhost
+		true,                   // httpOnly: true (JS не имеет доступа!)
+	)
+
+	// 2. В JSON отдаем только AccessToken
+	c.JSON(http.StatusOK, Response{
+		Success: true,
+		Data: gin.H{
+			"access_token": tokenPair.AccessToken,
+			"token_type":   "Bearer",
+			"expires_in":   900,
+		},
+	})
+}
+
+func (h *AuthHandler) Logout(c *gin.Context) {
+	// Получаем sessionID, который уже проверил и положил в контекст middleware
+	sessionIDVal, exists := c.Get("session_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, Response{
+			Success: false,
+			Code:    http.StatusUnauthorized,
+		})
+
+		return
+	}
+
+	sessionID := sessionIDVal.(uuid.UUID)
+
+	if err := h.authSvc.Logout(c.Request.Context(), sessionID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to logout"})
+		return
+	}
+
+	// Сбрасываем куку у клиента
+	c.SetCookie("session_id", "", -1, "/", "", false, true)
+
+	c.JSON(http.StatusOK, Response{
+		Success: true,
+	})
 }

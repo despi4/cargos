@@ -44,4 +44,5 @@ type AuthService interface {
 	Login(ctx context.Context, email, password, clientIP, userAgent string) (*domain.TokenPair, error)
 	RefreshToken(ctx context.Context, refreshToken, clientIP, userAgent string) (*domain.TokenPair, error)
 	Logout(ctx context.Context, sessionID uuid.UUID) error
+	ValidateSession(ctx context.Context, sessionID uuid.UUID) (bool, error)
 }
